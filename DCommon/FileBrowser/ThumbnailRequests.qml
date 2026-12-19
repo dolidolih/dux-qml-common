@@ -8,10 +8,17 @@ QtObject {
     property string size: "normal"
     property real sizeLimit: -1
 
-    property var _inFlight: ({})
+    property var _inFlight: new Set()
+    property var _pending: new Set()
+    property var _failed: new Set()
+
+    onSizeChanged: {
+        _pending.clear();
+        _failed.clear();
+    }
 
     function wanted(entry) {
-        if (!entry.thumbnailable || _inFlight[entry.path] === true || FilePreview.thumbnailCovers(entry.thumbnail, size))
+        if (!entry.thumbnailable || _inFlight.has(entry.path) || _pending.has(entry.path) || _failed.has(entry.path) || FilePreview.thumbnailCovers(entry.thumbnail, size))
             return false;
         return sizeLimit < 0 || entry.size <= sizeLimit || !(entry.mime ?? "").startsWith("image/");
     }
@@ -19,18 +26,43 @@ QtObject {
     function request(paths, watchId, apply) {
         if (paths.length === 0 || !backend)
             return;
+        const requestedSize = size;
         for (const path of paths)
-            _inFlight[path] = true;
-        backend.thumbnails(paths, size, watchId, result => {
+            _inFlight.add(path);
+        backend.thumbnails(paths, requestedSize, watchId, result => {
             for (const path of paths)
-                delete _inFlight[path];
-            if (result.error)
+                _inFlight.delete(path);
+            if (result.error || requestedSize !== size)
                 return;
-            apply((result.results || []).filter(item => item.thumbnail));
+            const ready = [];
+            for (const item of result.results || []) {
+                if (item.thumbnail) {
+                    _pending.delete(item.path);
+                    _failed.delete(item.path);
+                    ready.push(item);
+                    continue;
+                }
+                if (item.failed) {
+                    _pending.delete(item.path);
+                    _failed.add(item.path);
+                    continue;
+                }
+                if (item.pending)
+                    _pending.add(item.path);
+            }
+            if (ready.length > 0)
+                apply(ready);
         });
     }
 
+    function clearPath(path) {
+        _pending.delete(path);
+        _failed.delete(path);
+    }
+
     function reset() {
-        _inFlight = ({});
+        _inFlight = new Set();
+        _pending = new Set();
+        _failed = new Set();
     }
 }

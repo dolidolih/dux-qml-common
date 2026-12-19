@@ -503,6 +503,7 @@ QtObject {
             return;
         let awaitsThumbnail = false;
         _eachListed(new Map(changed.map(entry => [entry.path, entry])), (raw, shown, entry) => {
+            _thumbnails.clearPath(entry.path);
             _all[raw] = entry;
             if (shown >= 0)
                 entries.set(shown, entry);

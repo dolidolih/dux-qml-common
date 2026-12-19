@@ -13,12 +13,12 @@ Item {
     property int pixelHeight: 0
     property bool fromThumbnail: false
     property string shown: ""
-    property var readyKeys: ({})
-    property var failedKeys: ({})
+    property var readyKeys: new Set()
+    property var failedKeys: new Set()
 
     readonly property var entry: pane?.settledEntries[0] ?? null
     readonly property real devicePixelRatio: Window.window?.devicePixelRatio ?? Screen.devicePixelRatio
-    readonly property bool showsContent: shown !== "" && readyKeys[shown] === true
+    readonly property bool showsContent: shown !== "" && readyKeys.has(shown)
     readonly property string note: ""
     readonly property var rows: pixelWidth > 0 ? [
         {
@@ -80,18 +80,18 @@ Item {
             pool.move(index, 0, 1);
         }
         shown = key;
-        if (failedKeys[key] === true)
+        if (failedKeys.has(key))
             fallBack(key);
     }
 
     function trim() {
         if (pool.count <= FileBrowserMetrics.previewImagePool)
             return;
-        const ready = Object.assign({}, readyKeys);
-        const failed = Object.assign({}, failedKeys);
+        const ready = new Set(readyKeys);
+        const failed = new Set(failedKeys);
         for (let i = FileBrowserMetrics.previewImagePool; i < pool.count; i++) {
-            delete ready[pool.get(i).key];
-            delete failed[pool.get(i).key];
+            ready.delete(pool.get(i).key);
+            failed.delete(pool.get(i).key);
         }
         pool.remove(FileBrowserMetrics.previewImagePool, pool.count - FileBrowserMetrics.previewImagePool);
         readyKeys = ready;
@@ -99,16 +99,16 @@ Item {
     }
 
     function track(key, status) {
-        const ready = Object.assign({}, readyKeys);
+        const ready = new Set(readyKeys);
         if (status === Image.Ready)
-            ready[key] = true;
+            ready.add(key);
         else
-            delete ready[key];
+            ready.delete(key);
         readyKeys = ready;
         if (status !== Image.Error)
             return;
-        const failed = Object.assign({}, failedKeys);
-        failed[key] = true;
+        const failed = new Set(failedKeys);
+        failed.add(key);
         failedKeys = failed;
         if (key === shown)
             fallBack(key);

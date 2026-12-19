@@ -10,8 +10,7 @@ Singleton {
     id: root
 
     readonly property int budgetBytes: 4 * 1024 * 1024
-    property var _idle: ({})
-    property var _idleKeys: []
+    property var _idle: new Map()
     property int _idleBytes: 0
 
     Item {
@@ -35,10 +34,9 @@ Singleton {
     }
 
     function acquire(slot, key, source, size) {
-        let item = _idle[key];
+        let item = _idle.get(key);
         if (item) {
-            delete _idle[key];
-            _idleKeys.splice(_idleKeys.indexOf(key), 1);
+            _idle.delete(key);
             _idleBytes -= item.poolBytes;
         } else {
             item = imageComponent.createObject(shelf, {
@@ -53,18 +51,17 @@ Singleton {
 
     function release(item) {
         item.parent = shelf;
-        if (_idle[item.poolKey]) {
+        if (_idle.has(item.poolKey)) {
             item.destroy();
             return;
         }
         item.poolBytes = IconUrl.shelfBytes(String(item.source), item.poolSize, _appPixelRatio());
-        _idle[item.poolKey] = item;
-        _idleKeys.push(item.poolKey);
+        _idle.set(item.poolKey, item);
         _idleBytes += item.poolBytes;
-        while (_idleBytes > budgetBytes && _idleKeys.length > 0) {
-            const key = _idleKeys.shift();
-            const old = _idle[key];
-            delete _idle[key];
+        while (_idleBytes > budgetBytes && _idle.size > 0) {
+            const key = _idle.keys().next().value;
+            const old = _idle.get(key);
+            _idle.delete(key);
             _idleBytes -= old.poolBytes;
             old.destroy();
         }

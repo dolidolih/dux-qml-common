@@ -22,7 +22,7 @@ QtObject {
     property bool networkThumbnails: true
 
     property var active: null
-    property var _models: ({})
+    property var _models: new Map()
 
     readonly property DirectoryModel empty: DirectoryModel {
         backend: pool.backend
@@ -52,37 +52,33 @@ QtObject {
     }
 
     function modelFor(path) {
-        const existing = _models[path];
+        const existing = _models.get(path);
         if (existing)
             return existing;
         // path after creation, or reload runs before the backend binding exists
         const created = _modelComponent.createObject(pool);
         created.path = path;
-        const next = Object.assign({}, _models);
-        next[path] = created;
-        _models = next;
+        _models.set(path, created);
         _sweep.restart();
         return created;
     }
 
     function forget(path) {
-        const model = _models[path];
+        const model = _models.get(path);
         if (!model || path === activePath)
             return;
-        const next = Object.assign({}, _models);
-        delete next[path];
-        _models = next;
+        _models.delete(path);
         model.destroy();
     }
 
     function has(path) {
-        return _models[path] !== undefined;
+        return _models.has(path);
     }
 
     function repageAll() {
         _sweepModels();
-        for (const path in _models)
-            _models[path].repageIfChanged();
+        for (const model of _models.values())
+            model.repageIfChanged();
     }
 
     function _sync() {
@@ -91,22 +87,14 @@ QtObject {
     }
 
     function _sweepModels() {
-        const keep = ({});
-        keep[activePath] = true;
-        for (const path of heldPaths)
-            keep[path] = true;
-        const next = ({});
-        let changed = false;
-        for (const path in _models) {
-            if (keep[path] === true) {
-                next[path] = _models[path];
+        const keep = new Set(heldPaths);
+        keep.add(activePath);
+        for (const [path, model] of _models) {
+            if (keep.has(path))
                 continue;
-            }
-            _models[path].destroy();
-            changed = true;
+            _models.delete(path);
+            model.destroy();
         }
-        if (changed)
-            _models = next;
     }
 
     onActivePathChanged: _sync()

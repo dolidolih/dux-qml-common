@@ -38,7 +38,7 @@ FocusScope {
     property string renamingPath: ""
     property var cutSet: ({})
     property var childCounts: ({})
-    property var countsPending: ({})
+    property var countsPending: new Set()
     property bool singleClickActivates: false
     property bool typeAheadEnabled: true
     property string typeAheadMode: "jump"
@@ -456,16 +456,16 @@ FocusScope {
         const wanted = [];
         for (let i = Math.max(0, first); i <= Math.min(last, directory.count - 1); i++) {
             const entry = entryAt(i);
-            if (!entry?.isDir || childCounts[entry.path] !== undefined || countsPending[entry.path])
+            if (!entry?.isDir || childCounts[entry.path] !== undefined || countsPending.has(entry.path))
                 continue;
             wanted.push(entry.path);
-            countsPending[entry.path] = true;
+            countsPending.add(entry.path);
         }
         if (wanted.length === 0 || !directory.backend)
             return;
         directory.backend.count(wanted, showHidden, result => {
             for (const path of wanted)
-                delete body.countsPending[path];
+                body.countsPending.delete(path);
             if (result.error)
                 return;
             const merged = Object.assign({}, body.childCounts);
@@ -523,7 +523,7 @@ FocusScope {
         _enteringPath = "";
         typeAheadTimer.prefix = "";
         childCounts = ({});
-        countsPending = ({});
+        countsPending = new Set();
         _pendingScroll = -1;
         scrollSettle.restart();
         directoryReplaced();
@@ -551,7 +551,7 @@ FocusScope {
             body._enteringPath = "";
             typeAheadTimer.prefix = "";
             body.childCounts = ({});
-            body.countsPending = ({});
+            body.countsPending = new Set();
             body.view?.positionViewAtBeginning();
         }
 

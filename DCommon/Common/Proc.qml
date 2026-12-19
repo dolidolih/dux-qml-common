@@ -13,7 +13,7 @@ Singleton {
     readonly property string dmsBin: Quickshell.env("DMS_EXECUTABLE") || "dms"
     property int defaultDebounceMs: 50
     property int defaultTimeoutMs: 10000
-    property var _procDebouncers: ({})
+    property var _procDebouncers: new Map()
 
     function runCommand(id, command, callback, debounceMs, timeoutMs, owner) {
         const wait = (typeof debounceMs === "number" && debounceMs >= 0) ? debounceMs : defaultDebounceMs;
@@ -21,12 +21,13 @@ Singleton {
         let procId = id ? id : Math.random();
         const isRandomId = !id;
 
-        if (!_procDebouncers[procId]) {
+        let entry = _procDebouncers.get(procId);
+        if (!entry) {
             const t = debounceTimerComp.createObject(root);
             t.triggered.connect(function () {
                 _launchProc(procId, isRandomId);
             });
-            _procDebouncers[procId] = {
+            entry = {
                 timer: t,
                 command: command,
                 callback: callback,
@@ -35,15 +36,15 @@ Singleton {
                 isRandomId: isRandomId,
                 owner: owner
             };
+            _procDebouncers.set(procId, entry);
         } else {
-            _procDebouncers[procId].command = command;
-            _procDebouncers[procId].callback = callback;
-            _procDebouncers[procId].waitMs = wait;
-            _procDebouncers[procId].timeoutMs = timeout;
-            _procDebouncers[procId].owner = owner;
+            entry.command = command;
+            entry.callback = callback;
+            entry.waitMs = wait;
+            entry.timeoutMs = timeout;
+            entry.owner = owner;
         }
 
-        const entry = _procDebouncers[procId];
         entry.timer.interval = entry.waitMs;
         entry.timer.restart();
     }
@@ -51,7 +52,7 @@ Singleton {
     function release(id) {
         if (!id)
             return;
-        const entry = _procDebouncers[id];
+        const entry = _procDebouncers.get(id);
         if (!entry)
             return;
         entry.callback = null;
@@ -59,7 +60,7 @@ Singleton {
             entry.timer.stop();
             entry.timer.destroy();
         } catch (_) {}
-        delete _procDebouncers[id];
+        _procDebouncers.delete(id);
     }
 
     // destroyed QObject wrappers stay truthy; Qt.isQtObject is the only reliable liveness probe
@@ -68,7 +69,7 @@ Singleton {
     }
 
     function _launchProc(id, isRandomId) {
-        const entry = _procDebouncers[id];
+        const entry = _procDebouncers.get(id);
         if (!entry || !entry.command)
             return;
         if (_ownerDead(entry)) {
@@ -162,11 +163,12 @@ Singleton {
 
             if (isRandomId || entry.isRandomId) {
                 Qt.callLater(function () {
-                    if (_procDebouncers[id]) {
+                    const debouncer = _procDebouncers.get(id);
+                    if (debouncer) {
                         try {
-                            _procDebouncers[id].timer.destroy();
+                            debouncer.timer.destroy();
                         } catch (_) {}
-                        delete _procDebouncers[id];
+                        _procDebouncers.delete(id);
                     }
                 });
             }
